@@ -1,0 +1,17 @@
+# Large / encrypted migration artifacts — these travel as GitHub Release assets,
+# never as git objects (GitHub rejects blobs >100MB).
+*.dump
+*.tar.gz
+*.tgz
+*.gpg
+
+# Secrets — must never be committed.
+*.pem
+*.key
+.env
+.migpass
+*.backup-password
+
+# Python noise
+__pycache__/
+*.pyc

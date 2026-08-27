@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates id="template" xml:space="preserve">
+    <t t-name="hosny_pos_receipt.OrderNoteButton">
+        <button type="button"
+                class="control-button hosny-action-keep hosny-order-note-button btn btn-light fw-bolder"
+                t-att-class="{ 'disabled': isDisabled }"
+                t-att-disabled="isDisabled"
+                t-on-click="() => this.click()">
+            <i class="fa fa-sticky-note" aria-hidden="true"/>
+            <span>ملاحظات الفاتورة</span>
+        </button>
+    </t>
+
+    <t t-name="hosny_pos_receipt.OrderReceiptNoteButton"
+       t-inherit="point_of_sale.ReceiptScreen"
+       t-inherit-mode="extension"
+       owl="1">
+        <xpath expr="//div[contains(@class, 'receipt-options')]" position="inside">
+            <button type="button"
+                    class="btn btn-secondary btn-lg w-100 py-3"
+                    t-on-click="() => this.openReceiptNotePopup()">
+                <i class="fa fa-sticky-note me-1" aria-hidden="true"/>
+                <span>ملاحظات الفاتورة</span>
+            </button>
+        </xpath>
+    </t>
+
+    <t t-name="hosny_pos_receipt.OrderNotePopup">
+        <Dialog title.translate="ملاحظات الفاتورة" size="'lg'">
+            <div dir="rtl" class="hosny-order-note-popup">
+                <label class="form-label fw-bold">ملاحظات تظهر في آخر الفاتورة</label>
+                <textarea class="form-control form-control-lg"
+                          rows="5"
+                          t-model="state.note"
+                          placeholder="اكتب ملاحظات هذا الطلب هنا..."/>
+            </div>
+            <t t-set-slot="footer">
+                <button class="btn btn-primary btn-lg lh-lg" t-on-click="confirm">حفظ</button>
+                <button class="btn btn-secondary btn-lg lh-lg" t-on-click="props.close">إلغاء</button>
+            </t>
+        </Dialog>
+    </t>
+</templates>

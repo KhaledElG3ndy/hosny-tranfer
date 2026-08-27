@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t
+        t-name="hosny_attendance_quick_control.AttendanceTimelineQuickColumn"
+        t-inherit="hosny_attendance_timeline.AttendanceTimelineRenderer"
+        t-inherit-mode="extension">
+        <xpath expr="//div[@class='o_at_employee_header']" position="after">
+            <div
+                class="o_hqa_header_cell"
+                title="الحضور السريع">
+                <button
+                    type="button"
+                    class="o_hqa_bulk_button"
+                    t-att-disabled="props.quickAttendanceBulkLoading || !this.quickAttendanceVisibleCount()"
+                    t-att-title="this.quickAttendanceBulkTitle()"
+                    t-att-aria-label="this.quickAttendanceBulkTitle()"
+                    t-on-click.stop="onQuickAttendanceBulkFullDay">
+                    <i t-if="props.quickAttendanceBulkLoading" class="fa fa-spinner fa-spin"/>
+                    <i t-else="" class="fa fa-check-square-o"/>
+                </button>
+            </div>
+        </xpath>
+
+        <xpath expr="//div[@class='o_at_group_label']" position="after">
+            <div class="o_hqa_group_cell" aria-hidden="true"/>
+        </xpath>
+
+        <xpath expr="//div[@class='o_at_employee_cell']" position="after">
+            <div
+                class="o_hqa_control_cell"
+                t-on-click.stop="noop">
+                <span class="o_hqa_control">
+                    <button
+                        type="button"
+                        t-att-class="this.quickAttendanceCheckClass(row.employee)"
+                        t-att-disabled="this.quickAttendanceDisabled(row.employee)"
+                        t-att-title="this.quickAttendanceTitle(row.employee)"
+                        t-att-aria-label="this.quickAttendanceTitle(row.employee)"
+                        t-on-click="(event) => this.onQuickAttendanceDirectClick(row.employee, event)">
+                        <i
+                            t-if="this.quickAttendanceLoading(row.employee)"
+                            class="fa fa-spinner fa-spin"/>
+                        <i
+                            t-elif="this.quickAttendanceType(row.employee) === 'full_day'"
+                            class="fa fa-check"/>
+                        <i
+                            t-elif="this.quickAttendanceType(row.employee) === 'half_day'"
+                            class="fa fa-adjust"/>
+                        <span
+                            t-elif="this.quickAttendanceType(row.employee) === 'custom'"
+                            class="o_hqa_hours"
+                            t-esc="this.quickAttendanceHoursLabel(row.employee)"/>
+                        <i
+                            t-elif="this.quickAttendanceType(row.employee) === 'open'"
+                            class="fa fa-exclamation"/>
+                    </button>
+                    <button
+                        type="button"
+                        class="o_hqa_menu_button"
+                        t-att-disabled="this.quickAttendanceDisabled(row.employee)"
+                        t-att-title="this.quickAttendanceOptionsTitle(row.employee)"
+                        t-att-aria-label="this.quickAttendanceOptionsTitle(row.employee)"
+                        t-on-click="(event) => this.toggleQuickAttendanceMenu(row.employee, event)">
+                        <i class="fa fa-ellipsis-v"/>
+                    </button>
+
+                    <div
+                        t-if="this.quickAttendanceMenuOpen(row.employee)"
+                        class="o_hqa_menu"
+                        role="menu">
+                        <div
+                            class="o_hqa_date_selector"
+                            role="group"
+                            t-att-aria-label="this.quickAttendanceDateSelectorTitle()">
+                            <label>تاريخ الحضور</label>
+                            <select
+                                t-att-value="props.quickAttendanceTargetDate"
+                                t-att-title="this.quickAttendanceDateSelectorTitle()"
+                                t-on-change="onQuickAttendanceDateChanged"
+                                t-on-click.stop="noop">
+                                <option
+                                    t-foreach="this.quickAttendanceDateOptions()"
+                                    t-as="day"
+                                    t-key="day.value"
+                                    t-att-value="day.value"
+                                    t-att-selected="day.value === props.quickAttendanceTargetDate"
+                                    t-esc="day.label"/>
+                            </select>
+                        </div>
+                        <button
+                            type="button"
+                            role="menuitem"
+                            t-att-class="this.quickAttendanceMenuItemClass(row.employee, 'full_day')"
+                            t-on-click="() => this.applyQuickAttendance(row.employee, 'full_day')">
+                            <span>يوم كامل</span>
+                            <i
+                                t-if="this.quickAttendanceType(row.employee) === 'full_day'"
+                                class="fa fa-check"/>
+                        </button>
+                        <button
+                            type="button"
+                            role="menuitem"
+                            t-att-class="this.quickAttendanceMenuItemClass(row.employee, 'half_day')"
+                            t-on-click="() => this.applyQuickAttendance(row.employee, 'half_day')">
+                            <span>نصف يوم</span>
+                            <i
+                                t-if="this.quickAttendanceType(row.employee) === 'half_day'"
+                                class="fa fa-check"/>
+                        </button>
+                        <button
+                            type="button"
+                            role="menuitem"
+                            t-att-class="this.quickAttendanceMenuItemClass(row.employee, 'custom')"
+                            t-on-click="(event) => this.openQuickAttendanceCustom(row.employee, event)">
+                            <span>ساعات مخصصة</span>
+                            <i
+                                t-if="this.quickAttendanceType(row.employee) === 'custom'"
+                                class="fa fa-check"/>
+                        </button>
+                        <div
+                            t-if="state.quickAttendanceCustomOpen"
+                            class="o_hqa_custom_form">
+                            <input
+                                type="number"
+                                min="0"
+                                step="0.25"
+                                t-model="state.quickAttendanceCustomHours"
+                                placeholder="الساعات"
+                                t-on-keydown="onQuickAttendanceCustomKeydown"/>
+                            <button
+                                type="button"
+                                class="o_hqa_custom_apply"
+                                t-on-click="() => this.applyQuickAttendanceCustom(row.employee)">
+                                تطبيق
+                            </button>
+                        </div>
+                        <button
+                            type="button"
+                            role="menuitem"
+                            class="o_hqa_menu_item o_hqa_clear"
+                            t-on-click="() => this.clearQuickAttendance(row.employee)">
+                            <span>مسح / حذف</span>
+                            <i class="fa fa-trash"/>
+                        </button>
+                    </div>
+                </span>
+            </div>
+        </xpath>
+    </t>
+</templates>

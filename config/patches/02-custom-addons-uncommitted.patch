@@ -1,0 +1,990 @@
+diff --git a/Hosney-Pos/addons/hosny_pos_controls/__manifest__.py b/Hosney-Pos/addons/hosny_pos_controls/__manifest__.py
+index 5962aa603..314cfed56 100755
+--- a/Hosney-Pos/addons/hosny_pos_controls/__manifest__.py
++++ b/Hosney-Pos/addons/hosny_pos_controls/__manifest__.py
+@@ -1,6 +1,6 @@
+ {
+     'name': 'Hosny POS Controls',
+-    'version': '19.0.1.6.1',
++    'version': '19.0.1.6.3',
+     'category': 'Point of Sale',
+     'summary': 'Zero-tolerance POS controls — audit log, reason codes',
+     # pos_modern_ui owns the product card markup this module extends and styles,
+diff --git a/Hosney-Pos/addons/hosny_pos_controls/models/pos_order.py b/Hosney-Pos/addons/hosny_pos_controls/models/pos_order.py
+index 6b2a96c47..238cced6e 100644
+--- a/Hosney-Pos/addons/hosny_pos_controls/models/pos_order.py
++++ b/Hosney-Pos/addons/hosny_pos_controls/models/pos_order.py
+@@ -19,7 +19,7 @@ class PosOrder(models.Model):
+                 order.payment_ids.filtered(lambda payment: payment.payment_method_id.type == "pay_later")
+                 and not order.partner_id
+             ):
+-                raise UserError(_("لازم تختار العميل قبل الدفع على حساب السلف."))
++                raise UserError(_("لازم تختار العميل قبل الدفع الآجل."))
+ 
+     def action_pos_order_paid(self):
+         self._hosny_check_advance_account_customer()
+@@ -52,7 +52,7 @@ class PosOrder(models.Model):
+ 
+     def _hosny_advance_reclass_ref(self, invoice):
+         self.ensure_one()
+-        return _("تحويل حساب السلف للطلب %(order)s - %(invoice)s", order=self.name, invoice=invoice.name)
++        return _("تحويل الدفع الآجل للطلب %(order)s - %(invoice)s", order=self.name, invoice=invoice.name)
+ 
+     def _hosny_advance_reclass_name(self, invoice):
+         return "ADV/%s" % (invoice.name or invoice.id)
+@@ -61,7 +61,7 @@ class PosOrder(models.Model):
+         self.ensure_one()
+         company_currency = self.company_id.currency_id
+         amount = company_currency.round(abs(balance))
+-        label = _("تحويل فاتورة نقاط البيع إلى حساب السلف - %s", invoice.name)
++        label = _("تحويل فاتورة نقاط البيع إلى الدفع الآجل - %s", invoice.name)
+         receivable_line_vals = {
+             "name": label,
+             "account_id": receivable_account.id,
+diff --git a/Hosney-Pos/addons/hosny_pos_controls/models/pos_payment_method.py b/Hosney-Pos/addons/hosny_pos_controls/models/pos_payment_method.py
+index a0abc2585..75d31525a 100644
+--- a/Hosney-Pos/addons/hosny_pos_controls/models/pos_payment_method.py
++++ b/Hosney-Pos/addons/hosny_pos_controls/models/pos_payment_method.py
+@@ -3,8 +3,8 @@ import json
+ from odoo import SUPERUSER_ID, api, models
+ 
+ 
+-ADVANCE_ACCOUNT_NAME_AR = "حساب السلف"
+-ADVANCE_ACCOUNT_NAME_EN = "Advance Account"
++DEFERRED_PAYMENT_NAME_AR = "أجل"
++DEFERRED_PAYMENT_NAME_EN = "Deferred"
+ 
+ 
+ class PosPaymentMethod(models.Model):
+@@ -12,53 +12,57 @@ class PosPaymentMethod(models.Model):
+ 
+     @api.model
+     def _hosny_ensure_advance_payment_method(self):
+-        """Keep the customer advance payment method ready for every POS branch."""
++        """Keep one customer deferred payment method ready for every POS branch."""
+         PosConfig = self.env["pos.config"].sudo()
+         configs = PosConfig.search([])
+-        companies = configs.mapped("company_id") or self.env["res.company"].sudo().search([])
+ 
+-        for company in companies:
+-            company_configs = configs.filtered(lambda config: config.company_id == company)
+-            payment_method = self._hosny_get_or_create_advance_payment_method(company)
++        for config in configs:
++            payment_method = self._hosny_get_or_create_advance_payment_method(config)
+             self._hosny_force_advance_payment_method_values(payment_method)
+-            if company_configs:
+-                self._hosny_link_advance_payment_method_to_configs(payment_method, company_configs)
++            self._hosny_link_advance_payment_method_to_configs(payment_method, config)
+ 
+         self.env.invalidate_all()
+         return True
+ 
+     @api.model
+-    def _hosny_get_or_create_advance_payment_method(self, company):
++    def _hosny_get_or_create_advance_payment_method(self, config):
++        company = config.company_id
+         PaymentMethod = self.sudo().with_company(company)
+-        pay_later_methods = PaymentMethod.search(
+-            [("journal_id", "=", False), ("company_id", "=", company.id)],
++        linked_pay_later = config.payment_method_ids.filtered(
++            lambda method: not method.journal_id and method.company_id == company
++        ).sorted(lambda method: (method.sequence, method.id))[:1]
++        if linked_pay_later:
++            return linked_pay_later
++
++        unlinked_pay_later = PaymentMethod.search(
++            [
++                ("journal_id", "=", False),
++                ("company_id", "=", company.id),
++                ("config_ids", "=", False),
++            ],
+             order="sequence, id",
++            limit=1,
+         )
+-        advance_method = pay_later_methods.filtered(
+-            lambda method: ADVANCE_ACCOUNT_NAME_AR in method.name
+-            or "advance" in (method.name or "").lower()
+-        )[:1]
+-        if advance_method:
+-            return advance_method
+-        if pay_later_methods:
+-            return pay_later_methods[:1]
++        if unlinked_pay_later:
++            return unlinked_pay_later
++
+         return PaymentMethod.create(
+             {
+-                "name": ADVANCE_ACCOUNT_NAME_AR,
++                "name": DEFERRED_PAYMENT_NAME_AR,
+                 "company_id": company.id,
+                 "journal_id": False,
+                 "split_transactions": True,
+-                "sequence": 2,
++                "sequence": 3,
+                 "payment_method_type": "none",
+             }
+         )
+ 
+     def _hosny_force_advance_payment_method_values(self, payment_method):
+-        advance_account = self._hosny_find_employee_advance_account(payment_method.company_id)
++        receivable_account = self._hosny_find_deferred_receivable_account(payment_method.company_id)
+         translated_name = json.dumps(
+             {
+-                "en_US": ADVANCE_ACCOUNT_NAME_EN,
+-                "ar_001": ADVANCE_ACCOUNT_NAME_AR,
++                "en_US": DEFERRED_PAYMENT_NAME_EN,
++                "ar_001": DEFERRED_PAYMENT_NAME_AR,
+             },
+             ensure_ascii=False,
+         )
+@@ -66,29 +70,58 @@ class PosPaymentMethod(models.Model):
+             """
+                 UPDATE pos_payment_method
+                    SET name = COALESCE(name, '{}'::jsonb) || %s::jsonb,
++                       journal_id = NULL,
++                       outstanding_account_id = NULL,
+                        split_transactions = TRUE,
+                        active = TRUE,
++                       sequence = 3,
+                        payment_method_type = 'none',
+                        receivable_account_id = COALESCE(%s, receivable_account_id),
+                        write_uid = %s,
+                        write_date = NOW()
+                  WHERE id = %s
+             """,
+-            [translated_name, advance_account.id or None, SUPERUSER_ID, payment_method.id],
++            [translated_name, receivable_account.id or None, SUPERUSER_ID, payment_method.id],
+         )
+ 
+-    def _hosny_find_employee_advance_account(self, company):
++    def _hosny_find_deferred_receivable_account(self, company):
++        if company.account_default_pos_receivable_account_id:
++            return company.account_default_pos_receivable_account_id
++
+         Account = self.env["account.account"].sudo().with_company(company)
++        receivable_domain = [
++            ("account_type", "=", "asset_receivable"),
++            ("reconcile", "=", True),
++        ]
+         accounts = Account.search(
+             [
+-                ("name", "ilike", "سلف الموظفين"),
+-                ("reconcile", "=", True),
++                *receivable_domain,
++                "|",
++                ("name", "ilike", "عملاء محليون"),
++                ("code", "=", "141401"),
+             ]
+         )
+         company_accounts = accounts.filtered(lambda account: company in account.company_ids)
+-        return company_accounts[:1] or accounts.filtered(lambda account: not account.company_ids)[:1] or accounts[:1]
++        return (
++            company_accounts[:1]
++            or accounts.filtered(lambda account: not account.company_ids)[:1]
++            or accounts[:1]
++            or Account.search(receivable_domain, limit=1)
++        )
+ 
+     def _hosny_link_advance_payment_method_to_configs(self, payment_method, configs):
++        config_ids = configs.ids
++        self.env.cr.execute(
++            """
++                DELETE FROM pos_config_pos_payment_method_rel rel
++                      USING pos_payment_method pm
++                     WHERE rel.pos_payment_method_id = pm.id
++                       AND rel.pos_config_id = ANY(%s)
++                       AND rel.pos_payment_method_id != %s
++                       AND pm.journal_id IS NULL
++            """,
++            [config_ids, payment_method.id],
++        )
+         self.env.cr.execute(
+             """
+                 INSERT INTO pos_config_pos_payment_method_rel
+@@ -98,14 +131,15 @@ class PosPaymentMethod(models.Model):
+                       WHERE id = ANY(%s)
+                 ON CONFLICT DO NOTHING
+             """,
+-            [payment_method.id, configs.ids],
++            [payment_method.id, config_ids],
+         )
+         self.env.cr.execute(
+             """
+                 UPDATE pos_config
+                    SET write_uid = %s,
+-                       write_date = NOW()
++                       write_date = NOW(),
++                       last_data_change = NOW()
+                  WHERE id = ANY(%s)
+             """,
+-            [SUPERUSER_ID, configs.ids],
++            [SUPERUSER_ID, config_ids],
+         )
+diff --git a/Hosney-Pos/addons/hosny_pos_controls/models/pos_session.py b/Hosney-Pos/addons/hosny_pos_controls/models/pos_session.py
+index 6f33c3f4c..0194cdc1d 100644
+--- a/Hosney-Pos/addons/hosny_pos_controls/models/pos_session.py
++++ b/Hosney-Pos/addons/hosny_pos_controls/models/pos_session.py
+@@ -14,7 +14,7 @@ class PosSession(models.Model):
+         if not accounting_partner:
+             raise UserError(
+                 _(
+-                    "لازم تختار العميل قبل الدفع على حساب السلف للطلب %(order)s.",
++                    "لازم تختار العميل قبل الدفع الآجل للطلب %(order)s.",
+                     order=payment.pos_order_id.name,
+                 )
+             )
+diff --git a/Hosney-Pos/addons/hosny_pos_controls/static/src/js/pos_controls.js b/Hosney-Pos/addons/hosny_pos_controls/static/src/js/pos_controls.js
+index 4894068f0..b33b672e4 100755
+--- a/Hosney-Pos/addons/hosny_pos_controls/static/src/js/pos_controls.js
++++ b/Hosney-Pos/addons/hosny_pos_controls/static/src/js/pos_controls.js
+@@ -572,7 +572,7 @@ patch(PaymentScreen.prototype, {
+             const partner = await this.pos.selectPartner(order);
+             if (!partner) {
+                 const notification = this.notification || this.env.services.notification;
+-                notification.add(_t("اختار العميل الأول قبل الدفع على حساب السلف."), {
++                notification.add(_t("اختار العميل الأول قبل الدفع الآجل."), {
+                     type: "warning",
+                 });
+                 return false;
+diff --git a/Hosney-Pos/addons/hosny_pos_controls/static/src/xml/payment_screen.xml b/Hosney-Pos/addons/hosny_pos_controls/static/src/xml/payment_screen.xml
+index a52b933a2..0449e200e 100644
+--- a/Hosney-Pos/addons/hosny_pos_controls/static/src/xml/payment_screen.xml
++++ b/Hosney-Pos/addons/hosny_pos_controls/static/src/xml/payment_screen.xml
+@@ -105,16 +105,17 @@
+         <xpath expr="//div[contains(@class, 'paymentmethods-container')]" position="replace">
+             <div class="paymentmethods-container hosny-payment-methods-container overflow-y-auto flex-grow-1">
+                 <div class="hosny-payment-methods-stage">
++                    <t t-set="hosnyPaymentMethods" t-value="pos.config.payment_method_ids.slice().sort((a, b) => a.sequence - b.sequence)" />
+                     <div class="hosny-payment-section-header">
+                         <div>
+                             <span class="section-eyebrow">طريقة الدفع</span>
+                             <h4>اختر الوسيلة المناسبة</h4>
+                         </div>
+-                        <span class="section-badge" t-esc="payment_methods_from_config.length" />
++                        <span class="section-badge" t-esc="hosnyPaymentMethods.length" />
+                     </div>
+ 
+                     <div class="paymentmethods hosny-payment-methods-grid d-grid">
+-                        <t t-foreach="payment_methods_from_config" t-as="paymentMethod" t-key="paymentMethod.id">
++                        <t t-foreach="hosnyPaymentMethods" t-as="paymentMethod" t-key="paymentMethod.id">
+                             <button
+                                 class="button paymentmethod hosny-payment-method-card btn btn-light"
+                                 t-att-class="{
+@@ -154,13 +155,13 @@
+                                     <div class="method-copy">
+                                         <span class="payment-name">
+                                             <t t-if="paymentMethod.type === 'cash'">نقدي</t>
+-                                            <t t-if="paymentMethod.type === 'pay_later'" t-esc="paymentMethod.name || 'حساب السلف'" />
+-                                            <t t-if="paymentMethod.type === 'bank'">بطاقة</t>
++                                            <t t-if="paymentMethod.type === 'pay_later'">أجل</t>
++                                            <t t-if="paymentMethod.type === 'bank'">بنك</t>
+                                             <t t-if="paymentMethod.type !== 'cash' and paymentMethod.type !== 'pay_later' and paymentMethod.type !== 'bank'" t-esc="paymentMethod.name" />
+                                         </span>
+                                         <span class="method-meta" t-if="paymentMethod.type === 'cash'">تحصيل نقدي مباشر</span>
+-                                        <span class="method-meta" t-if="paymentMethod.type === 'pay_later'">تسجيل الوجبة على حساب السلف</span>
+-                                        <span class="method-meta" t-if="paymentMethod.type !== 'cash' and paymentMethod.type !== 'pay_later'">بطاقة وبنك ومدفوعات إلكترونية</span>
++                                        <span class="method-meta" t-if="paymentMethod.type === 'pay_later'">تسجيل الدفع الآجل على حساب العميل</span>
++                                        <span class="method-meta" t-if="paymentMethod.type !== 'cash' and paymentMethod.type !== 'pay_later'">تحصيل بنكي ومدفوعات إلكترونية</span>
+                                     </div>
+                                     <span class="method-action">
+                                         <i class="fa fa-angle-left" />
+diff --git a/Hosney-Pos/addons/hosny_stock_report_quant_sync/__manifest__.py b/Hosney-Pos/addons/hosny_stock_report_quant_sync/__manifest__.py
+index d590ff906..399b1835c 100644
+--- a/Hosney-Pos/addons/hosny_stock_report_quant_sync/__manifest__.py
++++ b/Hosney-Pos/addons/hosny_stock_report_quant_sync/__manifest__.py
+@@ -1,6 +1,6 @@
+ {
+     "name": "Hosny Stock Report Quantity Sync",
+-    "version": "19.0.1.0.8",
++    "version": "19.0.1.0.10",
+     "summary": "Keep stock report quantities and unit costs aligned with warehouse stock",
+     "category": "Inventory/Inventory",
+     "author": "Custom",
+diff --git a/Hosney-Pos/addons/hosny_stock_report_quant_sync/models/product_product.py b/Hosney-Pos/addons/hosny_stock_report_quant_sync/models/product_product.py
+index aeaac4d38..db4d45eec 100644
+--- a/Hosney-Pos/addons/hosny_stock_report_quant_sync/models/product_product.py
++++ b/Hosney-Pos/addons/hosny_stock_report_quant_sync/models/product_product.py
+@@ -34,6 +34,64 @@ class ProductProduct(models.Model):
+             ids |= set(self.env[model_name].search(Domain.OR(domains)).ids)
+         return ids
+ 
++    def _hosny_location_is_under_any_path(self, location, parent_paths):
++        if not location.parent_path:
++            return False
++        return any(location.parent_path.startswith(parent_path) for parent_path in parent_paths)
++
++    def _hosny_get_valid_detached_lot_locations(self, warehouses):
++        """Return detached lot_stock_id locations that are not owned by another WH.
++
++        Some production warehouses have a lot_stock_id outside their
++        view_location_id tree. We still need to include those detached roots, but
++        not when the detached location is under another warehouse's stock root.
++        In that case adding it makes one selected warehouse show another
++        warehouse's quantities.
++        """
++        Warehouse = self.env["stock.warehouse"]
++        detached_lots = self.env["stock.location"]
++        company_ids = warehouses.mapped("company_id").ids or self.env.companies.ids
++        other_warehouses = Warehouse.search([
++            ("company_id", "in", company_ids),
++            ("id", "not in", warehouses.ids),
++        ])
++        other_lot_paths = [
++            path for path in other_warehouses.mapped("lot_stock_id.parent_path") if path
++        ]
++
++        for warehouse in warehouses:
++            lot_location = warehouse.lot_stock_id
++            view_location = warehouse.view_location_id
++            if not lot_location:
++                continue
++            if (
++                view_location.parent_path
++                and lot_location.parent_path
++                and lot_location.parent_path.startswith(view_location.parent_path)
++            ):
++                continue
++            if self._hosny_location_is_under_any_path(lot_location, other_lot_paths):
++                continue
++            detached_lots |= lot_location
++        return detached_lots
++
++    def _hosny_get_warehouse_location_ids(self, warehouses):
++        Location = self.env["stock.location"]
++        view_locations = warehouses.mapped("view_location_id")
++        locations = Location
++
++        if view_locations:
++            locations |= Location.search([
++                ("id", "child_of", view_locations.ids),
++                ("warehouse_id", "in", warehouses.ids),
++            ])
++
++        detached_lots = self._hosny_get_valid_detached_lot_locations(warehouses)
++        if detached_lots:
++            locations |= Location.search([("id", "child_of", detached_lots.ids)])
++
++        return set(locations.ids)
++
+     def _get_domain_locations(self):
+         """Include each warehouse's real stock location in stock report quantities.
+ 
+@@ -56,19 +114,19 @@ class ProductProduct(models.Model):
+             warehouses = Warehouse.browse(
+                 self._hosny_search_context_ids("stock.warehouse", warehouse)
+             )
+-            warehouse_locations = warehouses.mapped("view_location_id") | warehouses.mapped("lot_stock_id")
++            warehouse_location_ids = self._hosny_get_warehouse_location_ids(warehouses)
+             if location:
+                 requested_locations = Location.browse(
+                     self._hosny_search_context_ids("stock.location", location)
+                 )
+-                parent_paths = warehouse_locations.mapped("parent_path")
+-                location_ids = {
+-                    loc.id
+-                    for loc in requested_locations
+-                    if any(loc.parent_path.startswith(parent) for parent in parent_paths)
+-                }
++                requested_location_ids = set(Location.search([
++                    ("id", "child_of", requested_locations.ids),
++                ]).ids)
++                location_ids = warehouse_location_ids & requested_location_ids
+             else:
+-                location_ids = set(warehouse_locations.ids)
++                location_ids = warehouse_location_ids
++
++            return self.with_context(strict=True)._get_domain_locations_new(location_ids)
+         elif location:
+             location_ids = self._hosny_search_context_ids("stock.location", location)
+         else:
+diff --git a/Hosney-Pos/addons/hosny_stock_report_quant_sync/static/src/css/stock_search_panel.css b/Hosney-Pos/addons/hosny_stock_report_quant_sync/static/src/css/stock_search_panel.css
+index 6d1825a06..2a73a00ef 100644
+--- a/Hosney-Pos/addons/hosny_stock_report_quant_sync/static/src/css/stock_search_panel.css
++++ b/Hosney-Pos/addons/hosny_stock_report_quant_sync/static/src/css/stock_search_panel.css
+@@ -5,3 +5,15 @@
+     > li.o_search_panel_category_value:first-child {
+     display: none !important;
+ }
++
++.o_search_panel_warehouse .o_search_panel_filter_value .o_search_panel_label_title {
++    display: block;
++    padding: 2px 8px;
++    border-radius: 4px;
++    cursor: pointer;
++    user-select: none;
++}
++
++.o_search_panel_warehouse .o_search_panel_filter_value .o_search_panel_label_title:hover {
++    background-color: var(--SearchPanel-filter-background-color, var(--o-gray-200));
++}
+diff --git a/Hosney-Pos/addons/hosny_stock_report_quant_sync/tests/test_stock_report_quant_sync.py b/Hosney-Pos/addons/hosny_stock_report_quant_sync/tests/test_stock_report_quant_sync.py
+index 62fb9f11c..be3745fa8 100644
+--- a/Hosney-Pos/addons/hosny_stock_report_quant_sync/tests/test_stock_report_quant_sync.py
++++ b/Hosney-Pos/addons/hosny_stock_report_quant_sync/tests/test_stock_report_quant_sync.py
+@@ -24,8 +24,8 @@ class TestStockReportQuantSync(TransactionCase):
+             "lot_stock_id": cls.stock_location.id,
+             "reception_steps": "one_step",
+             "delivery_steps": "ship_only",
+-            "manufacture_steps": "mrp_one_step",
+         })
++        cls.warehouse.lot_stock_id = cls.stock_location
+         cls.product = cls.env["product.product"].create({
+             "name": "Synced Quantity Product",
+             "type": "consu",
+@@ -37,6 +37,80 @@ class TestStockReportQuantSync(TransactionCase):
+             7.0,
+         )
+ 
++        cls.jeddah_view_location = cls.env["stock.location"].create({
++            "name": "Jeddah View",
++            "usage": "view",
++            "company_id": cls.company.id,
++        })
++        cls.jeddah_stock_location = cls.env["stock.location"].create({
++            "name": "Jeddah Stock",
++            "usage": "internal",
++            "company_id": cls.company.id,
++            "location_id": cls.jeddah_view_location.id,
++        })
++        cls.madinah_view_location = cls.env["stock.location"].create({
++            "name": "Madinah View",
++            "usage": "view",
++            "company_id": cls.company.id,
++        })
++        cls.madinah_stock_location = cls.env["stock.location"].create({
++            "name": "Madinah Stock",
++            "usage": "internal",
++            "company_id": cls.company.id,
++        })
++        cls.madinah_main_location = cls.env["stock.location"].create({
++            "name": "Madinah Main",
++            "usage": "internal",
++            "company_id": cls.company.id,
++            "location_id": cls.madinah_stock_location.id,
++        })
++        cls.jeddah_warehouse = cls.env["stock.warehouse"].create({
++            "name": "Jeddah Report Warehouse",
++            "code": "JRW",
++            "company_id": cls.company.id,
++            "view_location_id": cls.jeddah_view_location.id,
++            "lot_stock_id": cls.madinah_main_location.id,
++            "reception_steps": "one_step",
++            "delivery_steps": "ship_only",
++        })
++        cls.jeddah_warehouse.write({
++            "view_location_id": cls.jeddah_view_location.id,
++            "lot_stock_id": cls.madinah_main_location.id,
++        })
++        (cls.jeddah_view_location | cls.jeddah_stock_location).write({
++            "warehouse_id": cls.jeddah_warehouse.id,
++        })
++        cls.madinah_warehouse = cls.env["stock.warehouse"].create({
++            "name": "Madinah Report Warehouse",
++            "code": "MRW",
++            "company_id": cls.company.id,
++            "view_location_id": cls.madinah_view_location.id,
++            "lot_stock_id": cls.madinah_stock_location.id,
++            "reception_steps": "one_step",
++            "delivery_steps": "ship_only",
++        })
++        cls.madinah_warehouse.write({
++            "view_location_id": cls.madinah_view_location.id,
++            "lot_stock_id": cls.madinah_stock_location.id,
++        })
++        cls.madinah_view_location.write({"warehouse_id": cls.madinah_warehouse.id})
++        cls.branch_product = cls.env["product.product"].create({
++            "name": "Branch Quantity Product",
++            "type": "consu",
++            "is_storable": True,
++        })
++        cls.env["stock.quant"]._update_available_quantity(
++            cls.branch_product,
++            cls.jeddah_stock_location,
++            5.0,
++        )
++        cls.env["stock.quant"]._update_available_quantity(
++            cls.branch_product,
++            cls.madinah_main_location,
++            11.0,
++        )
++        cls.env.invalidate_all()
++
+     def test_warehouse_quantity_includes_detached_lot_stock_location(self):
+         product = self.product.with_context(warehouse_id=self.warehouse.id)
+         self.assertEqual(product.qty_available, 7.0)
+@@ -44,3 +118,13 @@ class TestStockReportQuantSync(TransactionCase):
+ 
+     def test_global_quantity_includes_detached_lot_stock_location(self):
+         self.assertGreaterEqual(self.product.qty_available, 7.0)
++
++    def test_warehouse_quantity_ignores_detached_lot_from_another_warehouse(self):
++        product = self.branch_product.with_context(warehouse_id=self.jeddah_warehouse.id)
++        self.assertEqual(product.qty_available, 5.0)
++        self.assertEqual(product.free_qty, 5.0)
++
++    def test_other_warehouse_still_includes_its_detached_lot_stock_location(self):
++        product = self.branch_product.with_context(warehouse_id=self.madinah_warehouse.id)
++        self.assertEqual(product.qty_available, 11.0)
++        self.assertEqual(product.free_qty, 11.0)
+diff --git a/Hosney-Pos/addons/pos_modern_ui/__manifest__.py b/Hosney-Pos/addons/pos_modern_ui/__manifest__.py
+index 8478c14f7..ec810ab29 100644
+--- a/Hosney-Pos/addons/pos_modern_ui/__manifest__.py
++++ b/Hosney-Pos/addons/pos_modern_ui/__manifest__.py
+@@ -1,6 +1,6 @@
+ {
+     'name': 'POS Modern UI',
+-    'version': '19.0.1.1.5',
++    'version': '19.0.1.1.7',
+     'summary': 'Modern UI enhancements for Odoo POS',
+     'category': 'Point of Sale',
+     'author': 'Custom',
+diff --git a/Hosney-Pos/addons/pos_modern_ui/static/src/css/partner_list.css b/Hosney-Pos/addons/pos_modern_ui/static/src/css/partner_list.css
+index 3b5a1f764..ef18189ea 100644
+--- a/Hosney-Pos/addons/pos_modern_ui/static/src/css/partner_list.css
++++ b/Hosney-Pos/addons/pos_modern_ui/static/src/css/partner_list.css
+@@ -129,9 +129,9 @@ body .modal-dialog:has(> .modal-content.hosny-partner-list-dialog) {
+     left: 42px !important;
+     right: auto !important;
+     z-index: 1 !important;
+-    width: 430px !important;
+-    min-width: 430px !important;
+-    height: 56px !important;
++    width: 310px !important;
++    min-width: 310px !important;
++    height: 52px !important;
+     margin: 0 !important;
+     direction: rtl !important;
+ }
+@@ -143,8 +143,8 @@ body .modal-dialog:has(> .modal-content.hosny-partner-list-dialog) {
+ }
+ 
+ .hosny-partner-search .input-container {
+-    min-height: 56px !important;
+-    height: 56px !important;
++    min-height: 52px !important;
++    height: 52px !important;
+     padding: 0 14px !important;
+     border: 1px solid #cfdbe9 !important;
+     border-radius: 13px !important;
+@@ -948,4 +948,235 @@ body .modal-dialog:has(> .modal-content.hosny-partner-list-dialog) {
+         margin: 0 !important;
+     }
+ }
++
++.hosny-partner-favorites {
++    position: absolute !important;
++    top: 58px !important;
++    right: 500px !important;
++    left: 370px !important;
++    z-index: 2 !important;
++    min-width: 0 !important;
++    height: 76px !important;
++    display: flex !important;
++    align-items: center !important;
++    align-content: center !important;
++    justify-content: center !important;
++    flex-wrap: wrap !important;
++    column-gap: 10px !important;
++    row-gap: 8px !important;
++    overflow: hidden !important;
++    direction: rtl !important;
++}
++
++.hosny-favorite-chip {
++    flex: 1 1 138px !important;
++    max-width: 166px !important;
++    min-width: 120px !important;
++    height: 52px !important;
++    display: inline-flex !important;
++    align-items: center !important;
++    justify-content: flex-start !important;
++    gap: 8px !important;
++    padding: 0 10px !important;
++    border: 1px solid #eadfbf !important;
++    border-radius: 14px !important;
++    background: #fffaf0 !important;
++    color: #0f172a !important;
++    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06) !important;
++    direction: rtl !important;
++}
++
++.hosny-favorite-chip:hover {
++    border-color: #d6b75f !important;
++    background: #fff6df !important;
++}
++
++.hosny-favorite-avatar {
++    flex: 0 0 34px !important;
++    width: 34px !important;
++    height: 34px !important;
++    display: inline-flex !important;
++    align-items: center !important;
++    justify-content: center !important;
++    border-radius: 50% !important;
++    background: #ffffff !important;
++    color: #c99b1f !important;
++    font-size: 14px !important;
++}
++
++.hosny-favorite-copy {
++    min-width: 0 !important;
++    display: flex !important;
++    flex-direction: column !important;
++    align-items: flex-start !important;
++    text-align: right !important;
++    direction: rtl !important;
++}
++
++.hosny-favorite-name,
++.hosny-favorite-meta {
++    max-width: 100% !important;
++    overflow: hidden !important;
++    text-overflow: ellipsis !important;
++    white-space: nowrap !important;
++}
++
++.hosny-favorite-name {
++    color: #0f172a !important;
++    font-size: 13px !important;
++    line-height: 1.3 !important;
++    font-weight: 900 !important;
++}
++
++.hosny-favorite-meta {
++    margin-top: 2px !important;
++    color: #52647a !important;
++    font-size: 11px !important;
++    line-height: 1.25 !important;
++    font-weight: 800 !important;
++}
++
++.hosny-favorite-menu-icon {
++    width: 18px !important;
++    color: #c99b1f !important;
++    text-align: center !important;
++}
++
++.hosny-favorite-menu-icon.active {
++    color: #b48412 !important;
++}
++
++@media (min-width: 992px) and (max-width: 1599.98px) {
++    body:has(.hosny-partner-favorites) .pos .o_dialog .modal-content.hosny-partner-list-dialog > .modal-header,
++    body:has(.hosny-partner-favorites) .o_dialog .modal-content.hosny-partner-list-dialog > .modal-header,
++    body:has(.hosny-partner-favorites) .modal-content.hosny-partner-list-dialog > .modal-header,
++    body:has(.hosny-partner-favorites) .hosny-partner-list-dialog .modal-header {
++        height: 258px !important;
++        min-height: 258px !important;
++        max-height: 258px !important;
++    }
++
++    body:has(.hosny-partner-favorites) .pos .o_dialog .modal-content.hosny-partner-list-dialog > .modal-body.hosny-partner-list,
++    body:has(.hosny-partner-favorites) .o_dialog .modal-content.hosny-partner-list-dialog > .modal-body.hosny-partner-list,
++    body:has(.hosny-partner-favorites) .modal-content.hosny-partner-list-dialog > .modal-body.hosny-partner-list,
++    body:has(.hosny-partner-favorites) .hosny-partner-list-dialog .modal-body.hosny-partner-list {
++        top: 258px !important;
++    }
++
++    .hosny-partner-favorites {
++        top: 146px !important;
++        right: 42px !important;
++        left: 42px !important;
++        height: 88px !important;
++    }
++
++    .hosny-favorite-chip {
++        flex: 1 1 136px !important;
++        min-width: 120px !important;
++        max-width: 172px !important;
++        height: 44px !important;
++        border-radius: 12px !important;
++    }
++
++    .hosny-favorite-avatar {
++        width: 30px !important;
++        height: 30px !important;
++        flex-basis: 30px !important;
++        font-size: 13px !important;
++    }
++
++    .hosny-favorite-meta {
++        display: none !important;
++    }
++}
++
++@media (max-width: 991.98px) {
++    body:has(.hosny-partner-favorites) .hosny-partner-list-dialog .modal-header {
++        height: 282px !important;
++    }
++
++    body:has(.hosny-partner-favorites) .hosny-partner-list-dialog .modal-body.hosny-partner-list {
++        top: 282px !important;
++    }
++
++    .hosny-partner-favorites {
++        top: 166px !important;
++        right: 12px !important;
++        left: 12px !important;
++        height: 94px !important;
++        justify-content: center !important;
++        overflow: hidden !important;
++    }
++
++    .hosny-favorite-chip {
++        flex: 1 1 126px !important;
++        min-width: 108px !important;
++        max-width: 166px !important;
++        height: 42px !important;
++        padding: 0 9px !important;
++        border-radius: 12px !important;
++    }
++
++    .hosny-favorite-avatar {
++        width: 30px !important;
++        height: 30px !important;
++        flex-basis: 30px !important;
++        font-size: 13px !important;
++    }
++
++    .hosny-favorite-name {
++        font-size: 12px !important;
++    }
++
++    .hosny-favorite-meta {
++        font-size: 10px !important;
++    }
++}
++
++@media (max-width: 575.98px) {
++    body:has(.hosny-partner-favorites) .hosny-partner-list-dialog .modal-header {
++        height: 248px !important;
++    }
++
++    body:has(.hosny-partner-favorites) .hosny-partner-search {
++        top: 86px !important;
++        height: 52px !important;
++    }
++
++    body:has(.hosny-partner-favorites) .hosny-partner-list-dialog .modal-body.hosny-partner-list {
++        top: 248px !important;
++    }
++
++    .hosny-partner-favorites {
++        top: 148px !important;
++        height: 84px !important;
++        column-gap: 7px !important;
++        row-gap: 7px !important;
++    }
++
++    .hosny-favorite-chip {
++        flex: 1 1 88px !important;
++        min-width: 86px !important;
++        max-width: 118px !important;
++        height: 36px !important;
++        gap: 5px !important;
++        padding: 0 7px !important;
++    }
++
++    .hosny-favorite-avatar {
++        width: 24px !important;
++        height: 24px !important;
++        flex-basis: 24px !important;
++        font-size: 11px !important;
++    }
++
++    .hosny-favorite-name {
++        font-size: 11px !important;
++        line-height: 1.2 !important;
++    }
++
++    .hosny-favorite-meta {
++        display: none !important;
++    }
++}
+ /*rtl:end:ignore*/
+diff --git a/Hosney-Pos/addons/pos_modern_ui/static/src/js/partner_list.js b/Hosney-Pos/addons/pos_modern_ui/static/src/js/partner_list.js
+index 4780fe860..71037a77a 100644
+--- a/Hosney-Pos/addons/pos_modern_ui/static/src/js/partner_list.js
++++ b/Hosney-Pos/addons/pos_modern_ui/static/src/js/partner_list.js
+@@ -2,9 +2,128 @@
+ 
+ import { patch } from "@web/core/utils/patch";
+ import { normalize } from "@web/core/l10n/utils";
++import { _t } from "@web/core/l10n/translation";
+ import { PartnerList } from "@point_of_sale/app/screens/partner_list/partner_list";
++import { PartnerLine } from "@point_of_sale/app/screens/partner_list/partner_line/partner_line";
++
++const HOSNY_FAVORITE_LIMIT = 5;
++const HOSNY_FAVORITE_STORAGE_KEY = "hosny_pos_partner_favorites";
++
++PartnerLine.props = [
++    ...PartnerLine.props,
++    "isFavorite?",
++    "onToggleFavorite?",
++];
+ 
+ patch(PartnerList.prototype, {
++    setup() {
++        super.setup(...arguments);
++        this.state.favoritePartnerIds = this._hosnyReadFavoritePartnerIds();
++        this._hosnyLoadFavoritePartners();
++    },
++
++    _hosnyFavoriteStorageKey() {
++        const dbName = globalThis.odoo?.session_info?.db || globalThis.odoo?.db || "default";
++        const configId = this.pos.config?.id || globalThis.odoo?.pos_config_id || "default";
++        return `${HOSNY_FAVORITE_STORAGE_KEY}:${dbName}:${configId}`;
++    },
++
++    _hosnyNormalizeFavoriteIds(ids) {
++        const normalized = [];
++        for (const id of ids || []) {
++            const partnerId = Number(id);
++            if (Number.isInteger(partnerId) && partnerId > 0 && !normalized.includes(partnerId)) {
++                normalized.push(partnerId);
++            }
++        }
++        return normalized.slice(0, HOSNY_FAVORITE_LIMIT);
++    },
++
++    _hosnyReadFavoritePartnerIds() {
++        try {
++            const rawValue = globalThis.localStorage?.getItem(this._hosnyFavoriteStorageKey());
++            return this._hosnyNormalizeFavoriteIds(JSON.parse(rawValue || "[]"));
++        } catch {
++            return [];
++        }
++    },
++
++    _hosnyWriteFavoritePartnerIds(ids) {
++        try {
++            globalThis.localStorage?.setItem(
++                this._hosnyFavoriteStorageKey(),
++                JSON.stringify(this._hosnyNormalizeFavoriteIds(ids))
++            );
++        } catch {
++            // Ignore unavailable browser storage so the customer list remains usable.
++        }
++    },
++
++    _hosnySetFavoritePartnerIds(ids) {
++        const normalized = this._hosnyNormalizeFavoriteIds(ids);
++        this.state.favoritePartnerIds.splice(
++            0,
++            this.state.favoritePartnerIds.length,
++            ...normalized
++        );
++        this._hosnyWriteFavoritePartnerIds(normalized);
++    },
++
++    async _hosnyLoadFavoritePartners() {
++        const missingIds = this.state.favoritePartnerIds.filter(
++            (id) => !this.pos.models["res.partner"].get(id)
++        );
++        if (!missingIds.length) {
++            return;
++        }
++        try {
++            await this.pos.data.read("res.partner", missingIds);
++            this._hosnySetFavoritePartnerIds(
++                this.state.favoritePartnerIds.filter((id) =>
++                    this.pos.models["res.partner"].get(id)
++                )
++            );
++        } catch {
++            // Favorites are an enhancement; failed lazy loading should not block checkout.
++        }
++    },
++
++    get hosnyFavoritePartners() {
++        return this.state.favoritePartnerIds
++            .map((id) => this.pos.models["res.partner"].get(id))
++            .filter(Boolean)
++            .slice(0, HOSNY_FAVORITE_LIMIT);
++    },
++
++    hosnyIsFavoritePartner(partner) {
++        return this.state.favoritePartnerIds.includes(Number(partner?.id));
++    },
++
++    hosnyToggleFavoritePartner(partner) {
++        const partnerId = Number(partner?.id);
++        if (!Number.isInteger(partnerId) || partnerId <= 0) {
++            return;
++        }
++
++        if (this.hosnyIsFavoritePartner(partner)) {
++            this._hosnySetFavoritePartnerIds(
++                this.state.favoritePartnerIds.filter((id) => id !== partnerId)
++            );
++            return;
++        }
++
++        const nextFavoriteIds = this.state.favoritePartnerIds.filter((id) => id !== partnerId);
++        if (nextFavoriteIds.length >= HOSNY_FAVORITE_LIMIT) {
++            this.notification.add(
++                _t("لا يمكن إضافة أكثر من 5 عملاء للمفضلة. احذف عميلًا من المفضلة أولًا."),
++                { type: "warning" }
++            );
++            return;
++        }
++        nextFavoriteIds.unshift(partnerId);
++        this._hosnySetFavoritePartnerIds(nextFavoriteIds);
++    },
++
+     _hosnyPartnerDisplayKey(partner) {
+         const name = normalize(String(partner?.name || ""))
+             .replace(/\s+/g, " ")
+diff --git a/Hosney-Pos/addons/pos_modern_ui/static/src/xml/partner_list.xml b/Hosney-Pos/addons/pos_modern_ui/static/src/xml/partner_list.xml
+index 98b79ce02..438961b9b 100644
+--- a/Hosney-Pos/addons/pos_modern_ui/static/src/xml/partner_list.xml
++++ b/Hosney-Pos/addons/pos_modern_ui/static/src/xml/partner_list.xml
+@@ -20,6 +20,26 @@
+                     <span class="hosny-partner-title-sub">اضغط على صف العميل للاختيار</span>
+                 </div>
+             </div>
++            <div t-if="hosnyFavoritePartners.length" class="hosny-partner-favorites" aria-label="العملاء المفضلون">
++                <button t-foreach="hosnyFavoritePartners"
++                    t-as="favorite"
++                    t-key="favorite.id"
++                    type="button"
++                    class="hosny-favorite-chip"
++                    t-att-title="favorite.name or ''"
++                    t-on-click="() => this.clickPartner(favorite)">
++                    <span class="hosny-favorite-avatar"><i class="fa fa-star"/></span>
++                    <span class="hosny-favorite-copy">
++                        <span class="hosny-favorite-name" t-esc="favorite.name or ''"/>
++                        <span t-if="favorite.phone or favorite.mobile" class="hosny-favorite-meta" t-esc="favorite.phone or favorite.mobile"/>
++                        <span t-elif="favorite.parent_name" class="hosny-favorite-meta" t-esc="favorite.parent_name"/>
++                    </span>
++                </button>
++            </div>
++        </xpath>
++        <xpath expr="//PartnerLine" position="attributes">
++            <attribute name="isFavorite">hosnyIsFavoritePartner(partner)</attribute>
++            <attribute name="onToggleFavorite.bind">(p) => this.hosnyToggleFavoritePartner(p)</attribute>
+         </xpath>
+         <xpath expr="//Input" position="attributes">
+             <attribute name="class">'hosny-partner-search'</attribute>
+@@ -84,6 +104,10 @@
+                                 <i class="fa fa-ellipsis-v"/>
+                             </button>
+                             <t t-set-slot="content">
++                                <DropdownItem onSelected="() => props.onToggleFavorite(props.partner)">
++                                    <i t-att-class="props.isFavorite ? 'fa fa-star me-2 hosny-favorite-menu-icon active' : 'fa fa-star-o me-2 hosny-favorite-menu-icon'"/>
++                                    <span t-esc="props.isFavorite ? 'إزالة من المفضلة' : 'إضافة للمفضلة'"/>
++                                </DropdownItem>
+                                 <DropdownItem onSelected="() => props.onClickEdit(props.partner)">
+                                     <i class="fa fa-pencil me-2"/>
+                                     <span>تعديل البيانات</span>
+@@ -158,6 +182,10 @@
+                                 <i class="fa fa-ellipsis-v"/>
+                             </button>
+                             <t t-set-slot="content">
++                                <DropdownItem onSelected="() => props.onToggleFavorite(props.partner)">
++                                    <i t-att-class="props.isFavorite ? 'fa fa-star me-2 hosny-favorite-menu-icon active' : 'fa fa-star-o me-2 hosny-favorite-menu-icon'"/>
++                                    <span t-esc="props.isFavorite ? 'إزالة من المفضلة' : 'إضافة للمفضلة'"/>
++                                </DropdownItem>
+                                 <DropdownItem onSelected="() => props.onClickEdit(props.partner)">
+                                     <i class="fa fa-pencil me-2"/>
+                                     <span>تعديل البيانات</span>

@@ -1,0 +1,24 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* hosny_stock_no_negative
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-06-29 00:00+0000\n"
+"PO-Revision-Date: 2026-06-29 00:00+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: ar_001\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: hosny_stock_no_negative
+#. odoo-python
+#: code:addons/hosny_stock_no_negative/models/stock_move.py:0
+#, python-format
+msgid "Cannot complete this operation because requested quantity of %(product)s exceeds available quantity in %(location)s. Requested: %(requested)s %(uom)s, Available: %(available)s %(uom)s."
+msgstr "لا يمكن تنفيذ العملية لأن الكمية المطلوبة من المنتج %(product)s أكبر من المتاح في الموقع %(location)s. المطلوب: %(requested)s %(uom)s، المتاح: %(available)s %(uom)s."

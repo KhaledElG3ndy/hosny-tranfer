@@ -1,0 +1,19 @@
+[Unit]
+Description=Odoo19
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=odoo19
+Group=odoo19
+WorkingDirectory=/opt/odoo19
+
+ExecStart=/opt/odoo19/venv/bin/python /opt/odoo19/odoo/odoo-bin -c /etc/odoo19.conf
+
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

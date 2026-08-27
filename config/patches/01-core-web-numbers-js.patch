@@ -1,0 +1,46 @@
+diff --git a/addons/web/static/src/core/utils/numbers.js b/addons/web/static/src/core/utils/numbers.js
+index 47dcccc7..ddbccbb4 100644
+--- a/addons/web/static/src/core/utils/numbers.js
++++ b/addons/web/static/src/core/utils/numbers.js
+@@ -105,6 +105,10 @@ function formatFixedDecimals(value, decimals) {
+     return decimals === 0 ? intPart : `${intPart}.${paddedDecimals}`;
+ }
+ 
++function clampDisplayDecimals(decimals) {
++    return Math.min(decimals, 2);
++}
++
+ export function roundDecimals(value, decimals) {
+     /**
+      * The following decimals introduce numerical errors:
+@@ -158,7 +162,7 @@ export function insertThousandsSep(number, thousandsSep = ",", grouping = []) {
+  * @returns {string}
+  */
+ export function humanNumber(number, options = { decimals: 0, minDigits: 1 }) {
+-    const decimals = options.decimals || 0;
++    const decimals = clampDisplayDecimals(options.decimals || 0);
+     const minDigits = options.minDigits || 1;
+     const d2 = Math.pow(10, decimals);
+     const numberMagnitude = +number.toExponential().split("e+")[1];
+@@ -222,18 +226,18 @@ export function humanNumber(number, options = { decimals: 0, minDigits: 1 }) {
+ export function formatFloat(value, options = {}) {
+     let precision;
+     if (options.digits && options.digits[1] !== undefined) {
+-        precision = options.digits[1];
++        precision = clampDisplayDecimals(options.digits[1]);
+     } else if (options.minDigits) {
+         const intDigitsCount = (value !== 0) ? Math.floor(Math.log10(Math.abs(value))) + 1 : 1;
+         // We estimate the maximum decimal digits we can display without showing rounding errors,
+         // by substracting the number of integer digits to 15, as floats have 15-16 digits precision.
+         const maxDecDigits = Math.max(15 - intDigitsCount, 0);
+         // We display maximum 6 digits or the number of significant digits (if it's lower)
+-        precision = Math.min(6, maxDecDigits);
++        precision = clampDisplayDecimals(Math.min(6, maxDecDigits));
+     } else {
+         precision = 2;
+     }
+-    const minPrecision = options.minDigits || precision;
++    const minPrecision = clampDisplayDecimals(options.minDigits || precision);
+     if (floatIsZero(value, precision)) {
+         value = 0.0;
+     }

@@ -1,0 +1,38 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* hosny_stock_branch_location_domain
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-06-29 00:00+0000\n"
+"PO-Revision-Date: 2026-06-29 00:00+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: ar_001\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: hosny_stock_branch_location_domain
+#. odoo-python
+#: code:addons/hosny_stock_branch_location_domain/models/stock_picking.py:0
+#, python-format
+msgid "Destination location does not belong to the warehouse/branch of the current operation type."
+msgstr "لا يمكن اختيار موقع وجهة تابع لفرع/مخزن مختلف عن نوع العملية الحالي."
+
+#. module: hosny_stock_branch_location_domain
+#. odoo-python
+#: code:addons/hosny_stock_branch_location_domain/models/stock_picking.py:0
+#, python-format
+msgid "Receipt operation type does not belong to the branch of the purchase order."
+msgstr "نوع عملية الاستلام لا ينتمي إلى فرع أمر الشراء."
+
+#. module: hosny_stock_branch_location_domain
+#. odoo-python
+#: code:addons/hosny_stock_branch_location_domain/models/stock_picking.py:0
+#, python-format
+msgid "Source location does not belong to the warehouse/branch of the current operation type."
+msgstr "لا يمكن اختيار موقع مصدر تابع لفرع/مخزن مختلف عن نوع العملية الحالي."

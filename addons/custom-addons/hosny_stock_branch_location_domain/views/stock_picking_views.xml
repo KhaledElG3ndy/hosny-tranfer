@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_picking_form_branch_location_domain" model="ir.ui.view">
+        <field name="name">stock.picking.form.hosny.branch.location.domain</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='location_dest_id'][not(ancestor::field)][1]" position="before">
+                <field name="hosny_location_dest_id_domain" invisible="1"/>
+                <field name="hosny_restrict_receipt_dest_location" invisible="1"/>
+                <field name="hosny_receipt_dest_root_location_id" invisible="1"/>
+            </xpath>
+            <xpath expr="//field[@name='location_dest_id'][not(ancestor::field)]" position="attributes">
+                <attribute name="domain">hosny_location_dest_id_domain</attribute>
+                <attribute name="context">{'hosny_stock_picking_type_id': picking_type_id, 'hosny_stock_location_role': 'destination'}</attribute>
+            </xpath>
+            <xpath expr="//field[@name='location_dest_id'][@groups='stock.group_stock_multi_locations']" position="attributes">
+                <attribute name="domain">hosny_location_dest_id_domain</attribute>
+                <attribute name="context">{'hosny_stock_picking_type_id': picking_type_id, 'hosny_stock_location_role': 'destination'}</attribute>
+            </xpath>
+        </field>
+    </record>
+</odoo>

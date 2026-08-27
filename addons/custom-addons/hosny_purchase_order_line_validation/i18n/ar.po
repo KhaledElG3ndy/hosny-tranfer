@@ -1,0 +1,73 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* hosny_purchase_order_line_validation
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-06-29 00:00+0000\n"
+"PO-Revision-Date: 2026-06-29 00:00+0000\n"
+"Last-Translator: Hosny Restaurant\n"
+"Language-Team: Arabic\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5;\n"
+
+#. module: hosny_purchase_order_line_validation
+#. odoo-python
+#: code:addons/hosny_purchase_order_line_validation/models/purchase_order.py:0
+#, python-format
+msgid "New"
+msgstr "جديد"
+
+#. module: hosny_purchase_order_line_validation
+#. odoo-python
+#: code:addons/hosny_purchase_order_line_validation/models/purchase_order.py:0
+#, python-format
+msgid "Purchase Order Line Warning"
+msgstr "تحذير في سطر أمر الشراء"
+
+#. module: hosny_purchase_order_line_validation
+#. odoo-python
+#: code:addons/hosny_purchase_order_line_validation/models/purchase_order.py:0
+#, python-format
+msgid "Purchase Order %(order)s: Cannot confirm the Purchase Order because quantity for product %(product)s is zero or less. Quantity: %(quantity)s %(uom)s."
+msgstr "أمر الشراء %(order)s: لا يمكن تأكيد أمر الشراء لأن الكمية للمنتج %(product)s تساوي صفر أو أقل. الكمية: %(quantity)s %(uom)s."
+
+#. module: hosny_purchase_order_line_validation
+#. odoo-python
+#: code:addons/hosny_purchase_order_line_validation/models/purchase_order.py:0
+#, python-format
+msgid "Purchase Order %(order)s: Cannot confirm the Purchase Order because unit price for product %(product)s is zero or less. Unit Price: %(price)s."
+msgstr "أمر الشراء %(order)s: لا يمكن تأكيد أمر الشراء لأن السعر للمنتج %(product)s يساوي صفر أو أقل. سعر الوحدة: %(price)s."
+
+#. module: hosny_purchase_order_line_validation
+#. odoo-python
+#: code:addons/hosny_purchase_order_line_validation/models/purchase_order.py:0
+#, python-format
+msgid "Purchase Order %(order)s: Cannot confirm the Purchase Order because product %(product)s is repeated on multiple lines. Repeated lines: %(count)s."
+msgstr "أمر الشراء %(order)s: لا يمكن تأكيد أمر الشراء لأن المنتج %(product)s مكرر في أكثر من سطر. عدد الأسطر المكررة: %(count)s."
+
+#. module: hosny_purchase_order_line_validation
+#. odoo-python
+#: code:addons/hosny_purchase_order_line_validation/models/purchase_order.py:0
+#, python-format
+msgid "Quantity for product %(product)s is zero or less. Quantity: %(quantity)s %(uom)s."
+msgstr "الكمية للمنتج %(product)s تساوي صفر أو أقل. الكمية: %(quantity)s %(uom)s."
+
+#. module: hosny_purchase_order_line_validation
+#. odoo-python
+#: code:addons/hosny_purchase_order_line_validation/models/purchase_order.py:0
+#, python-format
+msgid "Unit price for product %(product)s is zero or less. Unit Price: %(price)s."
+msgstr "السعر للمنتج %(product)s يساوي صفر أو أقل. سعر الوحدة: %(price)s."
+
+#. module: hosny_purchase_order_line_validation
+#. odoo-python
+#: code:addons/hosny_purchase_order_line_validation/models/purchase_order.py:0
+#, python-format
+msgid "Product %(product)s is repeated on multiple lines. Repeated lines: %(count)s."
+msgstr "المنتج %(product)s مكرر في أكثر من سطر. عدد الأسطر المكررة: %(count)s."
